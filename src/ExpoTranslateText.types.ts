@@ -13,7 +13,6 @@ export type TranslationStrategy = 'lowLatency' | 'highFidelity';
 export type TranslationErrorCode =
   | 'INVALID_PARAMETER'
   | 'UNSUPPORTED_PLATFORM'
-  | 'UNSUPPORTED_DEVICE'
   | 'UNSUPPORTED_OS_VERSION'
   | 'UNSUPPORTED_SOURCE_LANGUAGE'
   | 'UNSUPPORTED_TARGET_LANGUAGE'

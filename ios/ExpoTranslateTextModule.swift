@@ -87,7 +87,7 @@ public class ExpoTranslateTextModule: Module {
             let sourceLangCode = params["sourceLangCode"] as? String
             let preferredStrategy = params["preferredStrategy"] as? String
 
-            let plan = planTranslation(
+            let pending = indicesToTranslate(
                 texts: texts,
                 sourceLanguage: sourceLangCode,
                 targetLanguage: targetLangCode
@@ -118,13 +118,10 @@ public class ExpoTranslateTextModule: Module {
             }
 
             // Everything is already in the target language: nothing for Apple to do.
-            if plan.indicesToTranslate.isEmpty {
+            if pending.isEmpty {
                 return buildResult(texts, sourceLangCode ?? baseLanguageCode(targetLangCode))
             }
 
-            #if targetEnvironment(simulator)
-                throw UnsupportedDeviceException()
-            #else
             guard #available(iOS 18.0, *) else {
                 throw UnsupportedOSVersionException("18.0")
             }
@@ -135,9 +132,9 @@ public class ExpoTranslateTextModule: Module {
 
             let props = await MainActor.run {
                 let p = Props()
-                p.texts = plan.indicesToTranslate.map { texts[$0] }
+                p.texts = pending.map { texts[$0] }
                 p.targetLanguage = targetLangCode
-                p.sourceLanguage = plan.sourceLanguage
+                p.sourceLanguage = sourceLangCode
                 p.preferredStrategy = preferredStrategy
                 return p
             }
@@ -159,10 +156,10 @@ public class ExpoTranslateTextModule: Module {
                         didSettle = true
                         self.finishTranslation()
                         var translatedTexts = texts
-                        for (position, index) in plan.indicesToTranslate.enumerated() {
+                        for (position, index) in pending.enumerated() {
                             translatedTexts[index] = translatedSubset[position]
                         }
-                        let resolvedSourceLanguage = sourceLangCode ?? plan.sourceLanguage ?? detectedSourceLanguage
+                        let resolvedSourceLanguage = sourceLangCode ?? detectedSourceLanguage
                         continuation.resume(returning: buildResult(translatedTexts, resolvedSourceLanguage))
                         self.dismissTranslationView()
                     }
@@ -180,15 +177,11 @@ public class ExpoTranslateTextModule: Module {
                     }
                 }
             }
-            #endif
         }
 
         AsyncFunction("prepareTranslation") {
             [weak self] (params: [String: Any]) async throws -> [String: Any] in
             guard let self = self else { throw ModuleDeallocatedException() }
-            #if targetEnvironment(simulator)
-                throw UnsupportedDeviceException()
-            #endif
             try await MainActor.run {
                 try self.beginTranslation()
             }

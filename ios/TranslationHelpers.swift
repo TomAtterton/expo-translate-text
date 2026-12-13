@@ -33,11 +33,6 @@ internal final class UnsupportedOSVersionException: Exception, @unchecked Sendab
   override var reason: String { "Translation is only supported on iOS \(minimumVersion) or newer" }
 }
 
-internal final class UnsupportedDeviceException: Exception, @unchecked Sendable {
-  override var code: String { "UNSUPPORTED_DEVICE" }
-  override var reason: String { "Translation is not supported on simulators. Run on a real device." }
-}
-
 /// A translation failure with a stable code that JS can branch on.
 internal func translationFailure(code: String, message: String) -> Exception {
   return Exception(name: "TranslationFailedException", description: message, code: code)
@@ -92,29 +87,21 @@ private func detectLanguage(_ text: String) -> (code: String, confidence: Double
   return (code, confidence)
 }
 
-struct TranslationPlan {
-  /// Indices of texts to send to Apple. The rest are returned unchanged.
-  let indicesToTranslate: [Int]
-  /// The source language for the session: the caller's, or the dominant language of the input.
-  let sourceLanguage: String?
-}
-
-/// Decides which texts need translating. Apple rejects the whole batch with
-/// `unsupportedLanguagePairing` when it meets text already in the target language,
+/// Decides which texts need translating (their indices). Apple rejects the whole batch
+/// with `unsupportedLanguagePairing` when it meets text already in the target language,
 /// so text in the target language (and blank text) is returned unchanged instead.
-func planTranslation(texts: [String], sourceLanguage: String?, targetLanguage: String) -> TranslationPlan {
+func indicesToTranslate(texts: [String], sourceLanguage: String?, targetLanguage: String) -> [Int] {
   let target = baseLanguageCode(targetLanguage)
   let isBlank: (String) -> Bool = { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
   if let source = baseLanguageCode(sourceLanguage) {
-    let indices = source == target ? [] : texts.indices.filter { !isBlank(texts[$0]) }
-    return TranslationPlan(indicesToTranslate: indices, sourceLanguage: sourceLanguage)
+    return source == target ? [] : texts.indices.filter { !isBlank(texts[$0]) }
   }
 
   let dominant = detectLanguage(texts.joined(separator: "\n"))
   let dominantIsTarget = dominant?.code == target
 
-  let indices = texts.indices.filter { index in
+  return texts.indices.filter { index in
     let text = texts[index]
     if isBlank(text) { return false }
     let detected = detectLanguage(text)
@@ -123,10 +110,6 @@ func planTranslation(texts: [String], sourceLanguage: String?, targetLanguage: S
     // In text that is mostly the target language, translate only lines clearly in another language.
     return dominantIsTarget ? confidentlyOther : !confidentlyTarget
   }
-
-  // Name the source so Apple doesn't guess per line and hit a same-language pair.
-  let source = !dominantIsTarget && (dominant?.confidence ?? 0) >= 0.5 ? dominant?.code : nil
-  return TranslationPlan(indicesToTranslate: indices, sourceLanguage: source)
 }
 
 // MARK: - Helper Types & Functions

@@ -145,7 +145,7 @@ Translates a given text or batch of text.
 | `sourceLanguage`  | `string` \| `null`                                                | The detected or provided source language, or `null` if detection failed. |
 | `targetLanguage`  | `string`                                                          | The requested target language.                                           |
 
-**Text already in the target language (iOS):** Apple rejects a whole batch when it meets text that is already in the target language. Such text, and blank text, is returned unchanged instead of failing. When `sourceLangCode` is omitted, the input's dominant language is used as the source so Apple does not guess line by line. If nothing needs translating, the call resolves without starting a translation session (so it also works on the simulator), with `sourceLanguage` set to the target language.
+**Text already in the target language (iOS):** Apple rejects a whole batch when it meets text that is already in the target language. Such text, and blank text, is returned unchanged instead of failing. If nothing needs translating, the call resolves without starting a translation session (so it also works on the simulator), with `sourceLanguage` set to the target language.
 
 ---
 
@@ -237,7 +237,6 @@ try {
 | Code                      | Description                                                           |
 | ------------------------- | --------------------------------------------------------------------- |
 | `INVALID_PARAMETER`       | Missing or invalid input / language code                              |
-| `UNSUPPORTED_DEVICE`      | Apple Translation does not run on the simulator (iOS)                  |
 | `UNSUPPORTED_OS_VERSION`  | The OS is too old for this call (iOS)                                  |
 | `UNSUPPORTED_SOURCE_LANGUAGE` / `UNSUPPORTED_TARGET_LANGUAGE` / `UNSUPPORTED_LANGUAGE_PAIRING` | Apple cannot translate this language or pair (iOS) |
 | `UNABLE_TO_IDENTIFY_LANGUAGE` | The source language could not be detected (iOS)                    |
