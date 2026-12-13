@@ -24,6 +24,7 @@ export type {
   LanguageAvailabilityStatus,
   PrepareTranslationRequest,
   PrepareTranslationResult,
+  TranslationErrorCode,
   TranslationStrategy,
   TranslationTaskRequest,
   TranslationTaskResult,

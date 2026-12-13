@@ -4,7 +4,7 @@ import SwiftUI
 public class Props: ObservableObject {
   @Published var texts: [String] = []
   @Published var onSuccess: (([String], String?) -> Void)?
-  @Published var onError: ((String) -> Void)?
+  @Published var onError: ((_ code: String, _ message: String) -> Void)?
   @Published var onCancel: (() -> Void)?
   @Published var sourceLanguage: String?
   @Published var targetLanguage: String?
@@ -14,7 +14,7 @@ public class Props: ObservableObject {
 @MainActor
 public class PrepareProps: ObservableObject {
   @Published var onSuccess: (() -> Void)?
-  @Published var onError: ((String) -> Void)?
+  @Published var onError: ((_ code: String, _ message: String) -> Void)?
   @Published var onCancel: (() -> Void)?
   @Published var sourceLanguage: String?
   @Published var targetLanguage: String?

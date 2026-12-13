@@ -62,7 +62,8 @@ struct IOSTranslateTasksAvailable: View {
     } catch {
       await MainActor.run {
         didComplete = true
-        props.onError?(error.localizedDescription)
+        let (code, message) = describeTranslationError(error)
+        props.onError?(code, message)
       }
     }
   }
@@ -74,7 +75,7 @@ struct IOSTranslateTasksUnavailable: View {
   var body: some View {
     Color.clear
       .onAppear {
-        props.onError?("Translation is only supported on iOS 18.0 or newer")
+        props.onError?("UNSUPPORTED_OS_VERSION", "Translation is only supported on iOS 18.0 or newer")
       }
   }
 }
@@ -125,7 +126,8 @@ struct IOSPrepareTranslationAvailable: View {
     } catch {
       await MainActor.run {
         didComplete = true
-        props.onError?(error.localizedDescription)
+        let (code, message) = describeTranslationError(error)
+        props.onError?(code, message)
       }
     }
   }
@@ -137,7 +139,7 @@ struct IOSPrepareTranslationUnavailable: View {
   var body: some View {
     Color.clear
       .onAppear {
-        props.onError?("Preparing translation is only supported on iOS 18.0 or newer")
+        props.onError?("UNSUPPORTED_OS_VERSION", "Preparing translation is only supported on iOS 18.0 or newer")
       }
   }
 }

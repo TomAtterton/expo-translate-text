@@ -9,6 +9,26 @@ export interface TranslationTaskRequest {
 
 export type TranslationStrategy = 'lowLatency' | 'highFidelity';
 
+/** Stable codes on `TranslationError.code`. */
+export type TranslationErrorCode =
+  | 'INVALID_PARAMETER'
+  | 'UNSUPPORTED_PLATFORM'
+  | 'UNSUPPORTED_DEVICE'
+  | 'UNSUPPORTED_OS_VERSION'
+  | 'UNSUPPORTED_SOURCE_LANGUAGE'
+  | 'UNSUPPORTED_TARGET_LANGUAGE'
+  | 'UNSUPPORTED_LANGUAGE_PAIRING'
+  | 'UNABLE_TO_IDENTIFY_LANGUAGE'
+  | 'NOTHING_TO_TRANSLATE'
+  | 'NOT_INSTALLED'
+  | 'CANCELLED'
+  | 'INTERNAL_ERROR'
+  | 'TRANSLATION_FAILED'
+  | 'TRANSLATION_IN_PROGRESS'
+  | 'MODEL_DOWNLOAD_FAILED'
+  | 'TEXT_TRANSLATE_FAILED'
+  | 'LANGUAGE_ID_FAILED';
+
 export interface TranslationTaskResult {
   translatedTexts: string | string[] | { [key: string]: string | string[] };
   sourceLanguage: string | null;

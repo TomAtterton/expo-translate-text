@@ -79,113 +79,116 @@ public class ExpoTranslateTextModule: Module {
         AsyncFunction("translateTask") {
             [weak self] (params: [String: Any]) async throws -> [String: Any] in
             guard let self = self else { throw ModuleDeallocatedException() }
-            try await MainActor.run {
-                try self.beginTranslation()
-            }
 
             let (texts, inputType, dictMapping) = parseTexts(from: params)
-            guard !texts.isEmpty else {
-                await MainActor.run {
-                    self.finishTranslation()
-                }
-                throw InvalidParameterException()
-            }
+            guard !texts.isEmpty else { throw InvalidParameterException() }
 
             let targetLangCode = params["targetLangCode"] as? String ?? "en"
             let sourceLangCode = params["sourceLangCode"] as? String
             let preferredStrategy = params["preferredStrategy"] as? String
 
+            let plan = planTranslation(
+                texts: texts,
+                sourceLanguage: sourceLangCode,
+                targetLanguage: targetLangCode
+            )
+
+            let buildResult: ([String], String?) -> [String: Any] = { translatedTexts, sourceLanguage in
+                let output: Any
+                if inputType == .dictionary, let mapping = dictMapping {
+                    var resultDict: [String: Any] = [:]
+                    for (key, value) in mapping {
+                        if value.isArray {
+                            resultDict[key] = value.indices.map { translatedTexts[$0] }
+                        } else if let index = value.indices.first {
+                            resultDict[key] = translatedTexts[index]
+                        }
+                    }
+                    output = resultDict
+                } else if inputType == .string {
+                    output = translatedTexts.first ?? ""
+                } else {
+                    output = translatedTexts
+                }
+                return [
+                    "translatedTexts": output,
+                    "sourceLanguage": sourceLanguage as Any,
+                    "targetLanguage": targetLangCode,
+                ]
+            }
+
+            // Everything is already in the target language: nothing for Apple to do.
+            if plan.indicesToTranslate.isEmpty {
+                return buildResult(texts, sourceLangCode ?? baseLanguageCode(targetLangCode))
+            }
+
+            #if targetEnvironment(simulator)
+                throw UnsupportedDeviceException()
+            #else
+            guard #available(iOS 18.0, *) else {
+                throw UnsupportedOSVersionException("18.0")
+            }
+
+            try await MainActor.run {
+                try self.beginTranslation()
+            }
+
             let props = await MainActor.run {
                 let p = Props()
-                p.texts = texts
+                p.texts = plan.indicesToTranslate.map { texts[$0] }
                 p.targetLanguage = targetLangCode
-                p.sourceLanguage = sourceLangCode
+                p.sourceLanguage = plan.sourceLanguage
                 p.preferredStrategy = preferredStrategy
                 return p
             }
 
-            if #available(iOS 18.0, *) {
-                return try await withCheckedThrowingContinuation { continuation in
-                    Task { @MainActor in
-                        var didSettle = false
+            return try await withCheckedThrowingContinuation { continuation in
+                Task { @MainActor in
+                    var didSettle = false
 
-                        let reject: (String) -> Void = { errorMessage in
-                            guard !didSettle else { return }
-                            didSettle = true
-                            self.finishTranslation()
-                            continuation.resume(throwing: NSError(
-                                domain: "ExpoIosTranslateModule",
-                                code: 2,
-                                userInfo: [NSLocalizedDescriptionKey: errorMessage]
-                            ))
-                            self.dismissTranslationView()
-                        }
+                    let reject: (String, String) -> Void = { code, message in
+                        guard !didSettle else { return }
+                        didSettle = true
+                        self.finishTranslation()
+                        continuation.resume(throwing: translationFailure(code: code, message: message))
+                        self.dismissTranslationView()
+                    }
 
-                        props.onSuccess = { translatedTexts, detectedSourceLanguage in
-                            guard !didSettle else { return }
-                            didSettle = true
-                            self.finishTranslation()
-                            let resolvedSourceLanguage = sourceLangCode ?? detectedSourceLanguage
-                            let result: [String: Any]
-                            if inputType == .dictionary, let mapping = dictMapping {
-                                var resultDict: [String: Any] = [:]
-                                for (key, value) in mapping {
-                                    let indices = value.indices
-                                    if value.isArray {
-                                        let arr = indices.map { translatedTexts[$0] }
-                                        resultDict[key] = arr
-                                    } else {
-                                        if let index = indices.first {
-                                            resultDict[key] = translatedTexts[index]
-                                        }
-                                    }
-                                }
-                                result = [
-                                    "translatedTexts": resultDict,
-                                    "sourceLanguage": resolvedSourceLanguage as Any,
-                                    "targetLanguage": targetLangCode,
-                                ]
-                            } else if inputType == .string {
-                                result = [
-                                    "translatedTexts": translatedTexts.first ?? "",
-                                    "sourceLanguage": resolvedSourceLanguage as Any,
-                                    "targetLanguage": targetLangCode,
-                                ]
-                            } else {
-                                result = [
-                                    "translatedTexts": translatedTexts,
-                                    "sourceLanguage": resolvedSourceLanguage as Any,
-                                    "targetLanguage": targetLangCode,
-                                ]
-                            }
-                            continuation.resume(returning: result)
-                            self.dismissTranslationView()
+                    props.onSuccess = { translatedSubset, detectedSourceLanguage in
+                        guard !didSettle else { return }
+                        didSettle = true
+                        self.finishTranslation()
+                        var translatedTexts = texts
+                        for (position, index) in plan.indicesToTranslate.enumerated() {
+                            translatedTexts[index] = translatedSubset[position]
                         }
+                        let resolvedSourceLanguage = sourceLangCode ?? plan.sourceLanguage ?? detectedSourceLanguage
+                        continuation.resume(returning: buildResult(translatedTexts, resolvedSourceLanguage))
+                        self.dismissTranslationView()
+                    }
 
-                        props.onError = { errorMessage in
-                            reject(errorMessage)
-                        }
+                    props.onError = { code, message in
+                        reject(code, message)
+                    }
 
-                        props.onCancel = {
-                            reject("Translation was cancelled before completing.")
-                        }
+                    props.onCancel = {
+                        reject("CANCELLED", "Translation was cancelled before completing.")
+                    }
 
-                        if !self.presentTranslationView(props) {
-                            reject("Unable to present translation view.")
-                        }
+                    if !self.presentTranslationView(props) {
+                        reject("TRANSLATION_FAILED", "Unable to present translation view.")
                     }
                 }
-            } else {
-                await MainActor.run {
-                    self.finishTranslation()
-                }
-                throw UnsupportedOSVersionException("18.0")
             }
+            #endif
         }
 
         AsyncFunction("prepareTranslation") {
             [weak self] (params: [String: Any]) async throws -> [String: Any] in
             guard let self = self else { throw ModuleDeallocatedException() }
+            #if targetEnvironment(simulator)
+                throw UnsupportedDeviceException()
+            #endif
             try await MainActor.run {
                 try self.beginTranslation()
             }
@@ -212,15 +215,11 @@ public class ExpoTranslateTextModule: Module {
                     Task { @MainActor in
                         var didSettle = false
 
-                        let reject: (String) -> Void = { errorMessage in
+                        let reject: (String, String) -> Void = { code, message in
                             guard !didSettle else { return }
                             didSettle = true
                             self.finishTranslation()
-                            continuation.resume(throwing: NSError(
-                                domain: "ExpoIosTranslateModule",
-                                code: 3,
-                                userInfo: [NSLocalizedDescriptionKey: errorMessage]
-                            ))
+                            continuation.resume(throwing: translationFailure(code: code, message: message))
                             self.dismissTranslationView()
                         }
 
@@ -232,8 +231,8 @@ public class ExpoTranslateTextModule: Module {
                             self.dismissTranslationView()
                         }
 
-                        props.onError = { errorMessage in
-                            reject(errorMessage)
+                        props.onError = { code, message in
+                            reject(code, message)
                         }
 
                         props.onCancel = {
@@ -245,7 +244,7 @@ public class ExpoTranslateTextModule: Module {
                         }
 
                         if !self.presentPrepareTranslationView(props) {
-                            reject("Unable to present translation preparation view.")
+                            reject("TRANSLATION_FAILED", "Unable to present translation preparation view.")
                         }
                     }
                 }
