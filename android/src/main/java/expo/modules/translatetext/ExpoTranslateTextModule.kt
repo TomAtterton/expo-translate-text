@@ -20,7 +20,7 @@ class ExpoTranslateTextModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("ExpoTranslateText")
 
-    AsyncFunction("translateTask") { params: Map<String, Any>, promise: Promise ->
+    AsyncFunction("translateTask") { params: Map<String, Any?>, promise: Promise ->
       translateTask(params, promise)
     }
 
@@ -28,12 +28,12 @@ class ExpoTranslateTextModule : Module() {
       TranslateLanguage.getAllLanguages().sorted()
     }
 
-    AsyncFunction("getLanguageAvailability") { params: Map<String, Any>, promise: Promise ->
+    AsyncFunction("getLanguageAvailability") { params: Map<String, Any?>, promise: Promise ->
       getLanguageAvailability(params, promise)
     }
   }
 
-  private fun getLanguageAvailability(params: Map<String, Any>, promise: Promise) {
+  private fun getLanguageAvailability(params: Map<String, Any?>, promise: Promise) {
     val sourceLangCode = params["sourceLangCode"] as? String
     if (sourceLangCode.isNullOrEmpty()) {
       promise.reject(CodedException(code = "INVALID_PARAMETER", message = "A sourceLangCode is required", cause = null))
@@ -71,7 +71,7 @@ class ExpoTranslateTextModule : Module() {
     val isArrayValue: Boolean
   )
 
-  private fun translateTask(params: Map<String, Any>, promise: Promise) {
+  private fun translateTask(params: Map<String, Any?>, promise: Promise) {
     try {
       val textsInput = params["input"] ?: throw CodedException(
         code = "INVALID_PARAMETER",
